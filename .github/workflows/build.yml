@@ -1,0 +1,115 @@
+name: Compilar Tecolote
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version de KeePassDX, p. ej. 4.6.2 (vacio = la mas reciente)"
+        required: false
+        default: ""
+  schedule:
+    # Todos los dias a las 6:07 a. m. hora de Mexico (12:07 UTC)
+    - cron: "7 12 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    outputs:
+      compilar: ${{ steps.r.outputs.compilar }}
+      version: ${{ steps.r.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PEDIDA: ${{ github.event.inputs.version }}
+        run: |
+          if [ -n "$PEDIDA" ]; then
+            VER="$PEDIDA"
+          else
+            VER=$(gh api repos/Kunzisoft/KeePassDX/releases/latest --jq .tag_name)
+          fi
+          ANTERIOR=$(cat ultima-version.txt 2>/dev/null || echo ninguna)
+          echo "KeePassDX: $VER | ultima compilada: $ANTERIOR"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$VER" != "$ANTERIOR" ]; then
+            echo "compilar=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "compilar=false" >> "$GITHUB_OUTPUT"
+            echo "Sin version nueva, no se compila."
+          fi
+
+  compilar:
+    needs: revisar
+    if: needs.revisar.outputs.compilar == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VER: ${{ needs.revisar.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bajar KeePassDX
+        run: git clone --depth 1 --branch "$VER" https://github.com/Kunzisoft/KeePassDX.git original
+
+      - name: Convertir en Tecolote
+        run: python3 preparar.py original
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar NDK y CMake
+        working-directory: original
+        run: |
+          NDK_VERSION=$(grep -m1 'ndkVersion' crypto/build.gradle.kts | cut -d '"' -f 2)
+          echo "NDK $NDK_VERSION en $ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;3.22.1" > /dev/null
+          ls "$ANDROID_HOME/ndk"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Compilar
+        working-directory: original
+        run: |
+          unset ANDROID_NDK_HOME
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleLibreRelease
+
+      - name: Firmar (clave colibri)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          ls -la original/app/build/outputs/apk/libre/release/
+          APK=$(ls original/app/build/outputs/apk/libre/release/*.apk | head -1)
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/clave.p12"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -p -f 4 "$APK" alineado.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/clave.p12" --ks-key-alias colibri \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --out Tecolote.apk alineado.apk
+          "$BT/apksigner" verify --print-certs Tecolote.apk | head -3
+          rm -f "$RUNNER_TEMP/clave.p12"
+
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${VER}-${{ github.run_number }}"
+          gh release create "$TAG" Tecolote.apk \
+            --title "Tecolote $VER (compilacion ${{ github.run_number }})" \
+            --notes "Basada en KeePassDX $VER (sabor libre)."
+
+      - name: Guardar version compilada
+        run: |
+          echo "$VER" > ultima-version.txt
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add ultima-version.txt
+          git commit -m "Tecolote $VER" || echo "Sin cambios"
+          git push
