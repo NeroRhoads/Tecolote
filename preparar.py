@@ -54,10 +54,26 @@ for ruta in sorted((R / "app/src/main/res").glob("values*/strings.xml")):
         if "<string" in linea and "html_about_licence" not in linea and "KeePassDX" in linea:
             lineas[i] = linea.replace("KeePassDX", "Tecolote")
             total += 1
+        if 'name="style_name_forest"' in linea:  # nombre del tema principal ("Bosque")
+            lineas[i] = linea[:linea.index(">") + 1] + "Tecolote</string>"
     ruta.write_text("\n".join(lineas), encoding="utf-8")
 print(f"OK  textos KeePassDX -> Tecolote ({total} líneas)")
 if total < 10:
     errores.append(f"Textos: solo se cambiaron {total} líneas (¿cambió strings.xml?)")
+
+# 2b. Título de la pantalla principal: "KeePass" + "DX" -> "Teco" + "lote"
+reemplazar(
+    "app/src/main/res/values/donottranslate.xml",
+    '<string name="app_name_part1" translatable="false">KeePass</string>',
+    '<string name="app_name_part1" translatable="false">Teco</string>',
+    "título parte 1",
+)
+reemplazar(
+    "app/src/main/res/values/donottranslate.xml",
+    '<string name="app_name_part2" translatable="false">DX</string>',
+    '<string name="app_name_part2" translatable="false">lote</string>',
+    "título parte 2",
+)
 
 # 3. Ícono (tecolote sobre cielo de noche); los vectores van al final del archivo
 reemplazar_ico = [
@@ -291,6 +307,88 @@ FONDO = r'''<?xml version="1.0" encoding="utf-8"?>
 for ruta, nombre in reemplazar_ico:
     escribir(ruta, {"FRENTE": FRENTE, "MONO": MONO, "FONDO": FONDO}[nombre])
 print("OK  ícono de Tecolote")
+
+# 7. Tema "Tecolote": colores del tema principal (claro y oscuro) y fondo con
+#    tecolotes en lugar de candados. Van en el sabor libre y reemplazan a los
+#    originales sin tocar el código (los demás temas de Ajustes siguen igual).
+COLORES_ORIG = leer("app/src/main/res/values/colors.xml").count('<color name="forest_theme_')
+COLORES = r'''<?xml version="1.0" encoding="utf-8"?>
+<!-- Tecolote: colores del tema principal (cafe de tecolote, ambar de ojos, azul noche) -->
+<resources>
+    <color name="forest_theme_light_primary">#7A4A24</color>
+    <color name="forest_theme_light_primaryDark">#F3E6D6</color>
+    <color name="forest_theme_light_onPrimary">#FFFFFF</color>
+    <color name="forest_theme_light_primaryContainer">#7A4A24</color>
+    <color name="forest_theme_light_onPrimaryContainer">#FFFFFF</color>
+    <color name="forest_theme_light_secondary">#B07A00</color>
+    <color name="forest_theme_light_onSecondary">#FFFFFF</color>
+    <color name="forest_theme_light_secondaryContainer">#B07A00</color>
+    <color name="forest_theme_light_onSecondaryContainer">#FFFFFF</color>
+    <color name="forest_theme_light_tertiary">#2E4A6E</color>
+    <color name="forest_theme_light_onTertiary">#FFFFFF</color>
+    <color name="forest_theme_light_tertiaryContainer">#D3E3FF</color>
+    <color name="forest_theme_light_onTertiaryContainer">#001C3A</color>
+    <color name="forest_theme_light_error">#BA1A1A</color>
+    <color name="forest_theme_light_errorContainer">#FFDAD6</color>
+    <color name="forest_theme_light_onError">#FFFFFF</color>
+    <color name="forest_theme_light_onErrorContainer">#410002</color>
+    <color name="forest_theme_light_background">#FFF9F2</color>
+    <color name="forest_theme_light_onBackground">#1F1B16</color>
+    <color name="forest_theme_light_surface">#F7EBDD</color>
+    <color name="forest_theme_light_onSurface">#3E352C</color>
+    <color name="forest_theme_light_surfaceContainerLowest">#F5E8D9</color>
+    <color name="forest_theme_light_surfaceContainerLow">#F4E6D6</color>
+    <color name="forest_theme_light_surfaceContainer">#F1E1CF</color>
+    <color name="forest_theme_light_surfaceContainerHigh">#EEDCC8</color>
+    <color name="forest_theme_light_surfaceContainerHighest">#EBD7C1</color>
+    <color name="forest_theme_light_surfaceVariant">#EFE0CF</color>
+    <color name="forest_theme_light_onSurfaceVariant">#50453A</color>
+    <color name="forest_theme_light_outline">#827568</color>
+    <color name="forest_theme_light_inverseOnSurface">#FAEFE6</color>
+    <color name="forest_theme_light_inverseSurface">#362F28</color>
+    <color name="forest_theme_light_inversePrimary">#F0BC8C</color>
+    <color name="forest_theme_night_primary">#A8672F</color>
+    <color name="forest_theme_night_primaryDark">#0E1B2E</color>
+    <color name="forest_theme_night_onPrimary">#FFFFFF</color>
+    <color name="forest_theme_night_primaryContainer">#A8672F</color>
+    <color name="forest_theme_night_onPrimaryContainer">#FFFFFF</color>
+    <color name="forest_theme_night_secondary">#F6B91A</color>
+    <color name="forest_theme_night_onSecondary">#13263F</color>
+    <color name="forest_theme_night_secondaryContainer">#F6B91A</color>
+    <color name="forest_theme_night_onSecondaryContainer">#13263F</color>
+    <color name="forest_theme_night_tertiary">#E8C9A0</color>
+    <color name="forest_theme_night_onTertiary">#3B2412</color>
+    <color name="forest_theme_night_tertiaryContainer">#5A3518</color>
+    <color name="forest_theme_night_onTertiaryContainer">#FFDDB4</color>
+    <color name="forest_theme_night_error">#FFB4AB</color>
+    <color name="forest_theme_night_errorContainer">#93000A</color>
+    <color name="forest_theme_night_onError">#690005</color>
+    <color name="forest_theme_night_onErrorContainer">#FFDAD6</color>
+    <color name="forest_theme_night_background">#0F1E33</color>
+    <color name="forest_theme_night_onBackground">#E3E6EC</color>
+    <color name="forest_theme_night_surface">#13263F</color>
+    <color name="forest_theme_night_onSurface">#E3E6EC</color>
+    <color name="forest_theme_night_surfaceContainerLowest">#1E3350</color>
+    <color name="forest_theme_night_surfaceContainerLow">#1B304C</color>
+    <color name="forest_theme_night_surfaceContainer">#1A2E49</color>
+    <color name="forest_theme_night_surfaceContainerHigh">#172B45</color>
+    <color name="forest_theme_night_surfaceContainerHighest">#152942</color>
+    <color name="forest_theme_night_surfaceVariant">#3A4658</color>
+    <color name="forest_theme_night_onSurfaceVariant">#C3C8D2</color>
+    <color name="forest_theme_night_outline">#8D93A0</color>
+    <color name="forest_theme_night_inverseOnSurface">#13263F</color>
+    <color name="forest_theme_night_inverseSurface">#E3E6EC</color>
+    <color name="forest_theme_night_inversePrimary">#7A4A24</color>
+</resources>
+'''
+if COLORES_ORIG != COLORES.count('<color name="forest_theme_'):
+    errores.append(f"Tema: KeePassDX tiene {COLORES_ORIG} colores forest_theme y Tecolote {COLORES.count('<color name=\"forest_theme_')}")
+escribir("app/src/libre/res/values/tecolote_colores.xml", COLORES)
+import base64
+p = R / "app/src/libre/res/drawable/background_img_repeat.png"
+p.parent.mkdir(parents=True, exist_ok=True)
+p.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAABmJLR0QA/wD/AP+gvaeTAAABdUlEQVR4nO2a4W6DMAyEL5Site//sNugZH9sKYrGiEdcsHSfhIpSB8WHk4A4gBBCCCFknwlAaohLAO5vGE8XBkNsAvCxI4LGWK57KqMxfpAEv+VcE13lmKRtdRirCxYBsvyqCC2xl+c/pboCmKu7rG1hElcsFaBifUqiCcCjapsBPCOtAa0DTQBuVVveOIfEtuwYp1Mn9VecVouKdi+S1ISn4v9XhCnROgXKu3krhFuK69TXClEB1m2wd//TaV0Dtkp5lsPS51K0CrD1YPOSw9LnUlgqYGmIU5YoFdC6C0Du6PjL4jZUQmYAX53G5451pR52XoiyPBSFKH8c2KrG6mEny1pgmSaEEEIIIYQQQgghZAcXf0KYb3he/oRoHza6+xMiCeDiT4g0BZSu/oRIFeDiT4hSAW7+BMuXoTNx8ydEmQJu/oQoAmxxePxR1gA3f0IUAdz8CVEEcPMnRNkF4OVPCOHkKujuT4gmgEJ/AiGEEEIO8wPXjVaxVzpXuQAAAABJRU5ErkJggg=="))
+print("OK  tema y fondo de Tecolote")
 
 if errores:
     print("\n*** El código de KeePassDX cambió; esto no se pudo aplicar: ***")
