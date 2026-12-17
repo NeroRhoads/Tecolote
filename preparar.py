@@ -134,7 +134,8 @@ reemplazar(
 )
 
 # 5. Guardar passkey sin pasos: al abrir la base para registrar una passkey,
-#    Tecolote crea directo una entrada nueva (sin elegir grupo ni tocar "+").
+#    Tecolote la agrega a la entrada del mismo sitio (si hay una sola sin passkey)
+#    o crea una entrada nueva, sin elegir grupo ni tocar "+".
 GRUPO = JAVA / "activities/GroupActivity.kt"
 reemplazar(
     GRUPO,
@@ -150,7 +151,7 @@ reemplazar(
 reemplazar(
     GRUPO,
     "    private fun entrySelectedForPasskeySelection(entry: EntryInfo) {\n",
-    """    // Tecolote: passkey nueva -> entrada nueva en el grupo abierto, sin preguntar
+    """    // Tecolote: passkey nueva -> entrada del sitio o entrada nueva, sin preguntar
     private fun tecoloteRegistroDirecto() {
         if (intent.getBooleanExtra(TECOLOTE_REGISTRO, false)) return
         val database = mDatabase ?: return
@@ -167,23 +168,67 @@ reemplazar(
             searchAction = {},
             selectionAction = { _, _, _ -> },
             registrationAction = { intentSenderMode, typeMode, registerInfo ->
-                if (typeMode == TypeMode.PASSKEY && registerInfo?.passkey != null) {
+                val passkey = registerInfo?.passkey
+                if (typeMode == TypeMode.PASSKEY && passkey != null) {
                     intent.putExtra(TECOLOTE_REGISTRO, true)
-                    mSearchViewModel.clearSearch()
-                    EntryEditActivity.launchForRegistration(
-                        context = this@GroupActivity,
-                        database = database,
-                        nodeId = groupId,
-                        registerInfo = registerInfo,
-                        typeMode = typeMode,
-                        registrationType = EntryEditActivity.RegistrationType.CREATE,
-                        activityResultLauncher = if (intentSenderMode)
-                            mCredentialActivityResultLauncher else null
-                    )
-                    onLaunchActivitySpecialMode()
+                    val launcher = if (intentSenderMode) mCredentialActivityResultLauncher else null
+                    tecoloteBuscarEntradaDelSitio(database, passkey.relyingParty) { entrada ->
+                        mSearchViewModel.clearSearch()
+                        // Si ya hay UNA entrada del sitio sin passkey, se agrega ahí
+                        // (conserva usuario y contraseña); si no, entrada nueva.
+                        EntryEditActivity.launchForRegistration(
+                            context = this@GroupActivity,
+                            database = database,
+                            nodeId = entrada?.nodeId ?: groupId,
+                            registerInfo = registerInfo,
+                            typeMode = typeMode,
+                            registrationType = if (entrada != null)
+                                EntryEditActivity.RegistrationType.UPDATE
+                            else
+                                EntryEditActivity.RegistrationType.CREATE,
+                            activityResultLauncher = launcher
+                        )
+                        onLaunchActivitySpecialMode()
+                    }
                 }
             }
         )
+    }
+
+    // Tecolote: busca por dirección (URL) una sola entrada del sitio que aún no tenga passkey
+    private fun tecoloteBuscarEntradaDelSitio(
+        database: ContextualDatabase,
+        sitio: String,
+        listoOriginal: (EntryInfo?) -> Unit
+    ) {
+        var llamado = false
+        val listo: (EntryInfo?) -> Unit = {
+            if (!llamado) {
+                llamado = true
+                listoOriginal(it)
+            }
+        }
+        try {
+            val busqueda = SearchInfo().apply { webDomain = sitio }
+            if (busqueda.webDomain == null) {
+                listo(null)
+                return
+            }
+            with(SearchHelper) {
+                busqueda.getSearchParametersFromSearchInfo(this@GroupActivity) { parametros ->
+                    val candidatas = try {
+                        database.createSearchGroupInfo(searchParameters = parametros, max = 10)
+                            .getSearchResults()
+                            .filter { it.passkey == null }
+                    } catch (e: Exception) {
+                        emptyList()
+                    }
+                    listo(if (candidatas.size == 1) candidatas[0] else null)
+                }
+            }
+        } catch (e: Exception) {
+            listo(null)
+        }
     }
 
     private fun entrySelectedForPasskeySelection(entry: EntryInfo) {
@@ -219,18 +264,20 @@ reemplazar(
 reemplazar(
     EDIT,
     "    /**\n     * Validate the new entry or update an existing entry in the database\n",
-    """    // Tecolote: guarda sola una entrada nueva que trae passkey
+    """    // Tecolote: guarda sola la entrada que recibe la passkey nueva
     private fun tecoloteGuardadoAutomatico(traePasskey: Boolean) {
         if (!traePasskey) return
         if (intent.getBooleanExtra(TECOLOTE_GUARDADO, false)) return
-        if (intent.getParcelableExtraCompat<GroupId>(KEY_PARENT) == null) return
         val esRegistroDePasskey = with(EntrySelectionHelper) {
             intent.retrieveSpecialMode() == com.kunzisoft.keepass.credentialprovider.SpecialMode.REGISTRATION
                     && intent.retrieveTypeMode() == TypeMode.PASSKEY
         }
         if (!esRegistroDePasskey) return
         intent.putExtra(TECOLOTE_GUARDADO, true)
-        validateButton?.postDelayed({ requestEntryValidation() }, 800)
+        validateButton?.postDelayed({
+            // Si la entrada ya tenía passkey, Tecolote no la reemplaza solo: se queda el aviso
+            if (!intent.getBooleanExtra(TECOLOTE_SOBRESCRIBE, false)) requestEntryValidation()
+        }, 800)
     }
 
     /**
@@ -241,8 +288,17 @@ reemplazar(
 reemplazar(
     EDIT,
     "    companion object {\n",
-    '    companion object {\n        private const val TECOLOTE_GUARDADO = "tecolote_guardado_automatico"\n',
+    '    companion object {\n        private const val TECOLOTE_GUARDADO = "tecolote_guardado_automatico"\n        private const val TECOLOTE_SOBRESCRIBE = "tecolote_ya_tenia_passkey"\n',
     "marca de guardado automático",
+)
+reemplazar(
+    EDIT,
+    """                            is EntryEditViewModel.EntryEditEvent.ShowOverwriteMessage -> {
+""",
+    """                            is EntryEditViewModel.EntryEditEvent.ShowOverwriteMessage -> {
+                                intent.putExtra(TECOLOTE_SOBRESCRIBE, true)
+""",
+    "no reemplazar passkey existente sin preguntar",
 )
 
 # --- íconos (generados como vectores) ---
